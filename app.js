@@ -358,6 +358,8 @@ function updateSafetyAudit() {
     }).length;
     if (f1Clamp > 0) warns.push(`${s.name}: ${f1Clamp} fori F=1 vicino pinza (Y<64 mm)`);
     if (DZ < 12 && rel.length > 0) warns.push(`${s.name}: spessore ${DZ} mm troppo fine per spine Ø8`);
+    const deepDowel = rel.some(dw => (dw.hostId === s.id ? dw.hostPen : dw.matePen) > 28);
+    if (deepDowel) warns.push(`${s.name}: foro Ø8 > 28 mm (Z/D>3.5: rischio surriscaldamento/trucioli!)`);
   }
   state.safetyIssues = [...errs.map(t => ({ lv: 'err', t })), ...warns.map(t => ({ lv: 'warn', t }))];
   const box = document.getElementById('safety-box');
@@ -986,10 +988,16 @@ document.getElementById('btn-export-all-zip').onclick = () => {
   const panels = state.solids.filter(s => s.visible && s.kind === 'box');
   if (!panels.length) return;
   const entries = [];
+  const matsUsed = Array.from(new Set(panels.map(p => p.mat)));
+  const hasHard = matsUsed.some(m => m === 'rovere' || m === 'noce' || m === 'antracite');
   const report = [
     'REPORT MOBILE - FUSIONWOOD CAD -> SCM CYFLEX F900',
     '=================================================',
     `Preset: ${state.preset} | Orientamento: ${state.exportMirrorMode}`,
+    `Note termiche/utensili (${matsUsed.join(', ')}):`,
+    hasHard
+      ? '  - Materiale duro/rivestito: punte HM ben affilate, aspirazione al 100%, controlla Z/D <= 3.5.'
+      : '  - Materiale standard: aspirazione al 100%, verifica battuta -B e assenza trucioli nei fori ciechi.',
     '',
   ];
   panels.forEach((p, idx) => {
