@@ -80,7 +80,7 @@ const state = {
   explode: 0,
   clipPct: 100,
   dims: { ingombro: true, selected: true, tasselli: true },
-  exportMirrorMode: (() => { try { return localStorage.getItem('fusionwood_mirror_v1') || 'norm'; } catch { return 'norm'; } })(),
+  exportMirrorMode: (() => { try { return localStorage.getItem('fusionwood_mirror_v2') || 'mirror_x'; } catch { return 'mirror_x'; } })(),
   selectedId: null,
   gizmoActive: false,
   measureMode: false,
@@ -1041,7 +1041,7 @@ document.getElementById('btn-export-all-zip').onclick = () => {
     selMir.value = state.exportMirrorMode;
     selMir.onchange = e => {
       state.exportMirrorMode = e.target.value;
-      try { localStorage.setItem('fusionwood_mirror_v1', state.exportMirrorMode); } catch {}
+      try { localStorage.setItem('fusionwood_mirror_v2', state.exportMirrorMode); } catch {}
       updateSafetyAudit();
     };
   }
