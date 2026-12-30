@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FusionWood CAD — Modellatore Solidi 3D Open-Source con Quote 3D</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      font-family: 'Inter', sans-serif; background: #181c22; color: #e2e8f0; user-select: none;
+    }
+    .font-mono-cad { font-family: 'JetBrains Mono', monospace; }
+    #viewport-container {
+      background: radial-gradient(circle at 50% 42%, #eef2f6 0%, #dce3ec 55%, #c7d1df 100%);
+      position: relative; overflow: hidden;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #1e232b; }
+    ::-webkit-scrollbar-thumb { background: #3b4454; border-radius: 3px; }
+    input[type="range"] {
+      -webkit-appearance: none; appearance: none; width: 100%; height: 5px;
+      background: #333c4a; border-radius: 999px; outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none; width: 14px; height: 14px; border-radius: 50%;
+      background: #f97316; border: 2px solid #fff; cursor: pointer;
+    }
+    .dim-label {
+      position: absolute; transform: translate(-50%, -50%); pointer-events: none;
+      font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600;
+      padding: 2px 6px; border-radius: 4px; white-space: nowrap;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.22); border: 1px solid rgba(15, 23, 42, 0.2);
+      line-height: 1.2; z-index: 15;
+    }
+    .dim-ingombro { background: rgba(255,255,255,0.95); color: #0f172a; border-color: #2563eb; }
+    .dim-selected { background: rgba(236,253,245,0.97); color: #065f46; border-color: #10b981; }
+    .dim-tasselli { background: rgba(255,247,237,0.97); color: #9a3412; border-color: #ea580c; }
+    .dim-measure  { background: rgba(254,242,242,0.98); color: #991b1b; border-color: #ef4444; font-size: 12px; padding: 3px 8px; }
+    .cad-input {
+      background: #12161c; border: 1px solid #334155; color: #f8fafc;
+      border-radius: 4px; padding: 3px 6px; font-size: 12px; font-family: 'JetBrains Mono', monospace;
+    }
+    .cad-input:focus { outline: none; border-color: #f97316; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body class="flex flex-col h-screen w-screen overflow-hidden">
+
+  <!-- TOP FUSION-STYLE RIBBON TOOLBAR -->
+  <header class="h-12 bg-[#1a1f27] border-b border-slate-700/80 flex items-center justify-between px-3 z-30 shrink-0 gap-2 overflow-x-auto">
+    <div class="flex items-center gap-2 shrink-0">
+      <div class="w-7 h-7 rounded bg-gradient-to-br from-orange-500 to-amber-600 flex items-center justify-center shadow-inner font-bold text-white text-xs">FW</div>
+      <div class="leading-tight hidden sm:block">
+        <div class="text-xs font-bold tracking-wide text-white uppercase">FusionWood CAD</div>
+        <div class="text-[10px] text-slate-400">Solid Modeler • Quote 3D • CNC</div>
+      </div>
+      <div class="w-px h-5 bg-slate-700 mx-1"></div>
+      <!-- Solid Creation Tools -->
+      <button id="btn-add-box" class="px-2 py-1 text-[11px] font-semibold rounded bg-orange-600 hover:bg-orange-500 text-white">+ Pannello</button>
+      <button id="btn-add-cyl" class="px-2 py-1 text-[11px] font-semibold rounded bg-slate-700 hover:bg-slate-600 text-slate-100">+ Cilindro</button>
+      <button id="btn-open-sketch" class="px-2 py-1 text-[11px] font-semibold rounded bg-sky-700 hover:bg-sky-600 text-white">Sketch 2D</button>
+      <button id="btn-auto-dowels" class="px-2 py-1 text-[11px] font-semibold rounded bg-amber-700 hover:bg-amber-600 text-white" title="Rileva automaticamente i contatti e inserisce spine interne orientate correttamente">Auto-Spine</button>
+      <button id="btn-toggle-gizmo" class="px-2 py-1 text-[11px] font-semibold rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200" title="Muovi solido selezionato (G)">Muovi (G)</button>
+    </div>
+
+    <!-- Camera Views & Presets -->
+    <div class="flex items-center gap-1.5 shrink-0">
+      <select id="sel-preset" class="cad-input text-[11px] py-1">
+        <option value="armadio">Preset: Armadio 2 Ante</option>
+        <option value="base_cucina">Preset: Base Cucina 2 Ante</option>
+        <option value="pensile_cucina">Preset: Pensile Cucina 2 Ante</option>
+        <option value="mobile">Preset: Mobile Base</option>
+        <option value="scrivania">Preset: Scrivania</option>
+        <option value="vuoto">Scena Vuota</option>
+      </select>
+      <div class="flex items-center gap-0.5 bg-[#12161c] p-0.5 rounded border border-slate-700/70">
+        <button data-view="iso" class="view-btn px-2 py-1 text-[11px] rounded bg-orange-500 text-white">ISO</button>
+        <button data-view="front" class="view-btn px-2 py-1 text-[11px] rounded text-slate-300 hover:bg-slate-700">Fronte</button>
+        <button data-view="side" class="view-btn px-2 py-1 text-[11px] rounded text-slate-300 hover:bg-slate-700">Lato</button>
+        <button data-view="top" class="view-btn px-2 py-1 text-[11px] rounded text-slate-300 hover:bg-slate-700">Alto</button>
+        <button id="btn-projection" class="px-2 py-1 text-[11px] rounded text-sky-300 hover:bg-slate-700">Prosp.</button>
+      </div>
+    </div>
+
+    <!-- Display Modes, Measure & Export -->
+    <div class="flex items-center gap-1.5 shrink-0">
+      <div class="flex items-center gap-0.5 bg-[#12161c] p-0.5 rounded border border-slate-700/70">
+        <button data-mode="solid" class="mode-btn px-2 py-1 text-[11px] rounded bg-sky-600 text-white">Solido</button>
+        <button data-mode="xray" class="mode-btn px-2 py-1 text-[11px] rounded text-slate-300 hover:bg-slate-700">Raggi X</button>
+        <button data-mode="wireframe" class="mode-btn px-2 py-1 text-[11px] rounded text-slate-300 hover:bg-slate-700">Wire</button>
+      </div>
+      <button id="btn-measure" class="px-2 py-1 text-[11px] font-semibold rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-rose-300">Misura 3D</button>
+      <a href="https://paolopolibello.github.io/CyflexStipple-Studio/" target="_blank" rel="noopener noreferrer" class="px-2 py-1 text-[11px] font-semibold rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-amber-300" title="Quadri artistici a fori">Fori</a>
+      <a href="https://paolopolibello.github.io/CyflexWave-Studio/" target="_blank" rel="noopener noreferrer" class="px-2 py-1 text-[11px] font-semibold rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-sky-300" title="Onde e scanalature con lama">Lama</a>
+      <button id="btn-export-stl" class="px-2 py-1 text-[11px] font-semibold rounded bg-emerald-700 hover:bg-emerald-600 text-white">STL</button>
+      <button id="btn-export-xxl" class="px-2 py-1 text-[11px] font-semibold rounded bg-indigo-700 hover:bg-indigo-600 text-white" title="Esporta solo il pannello selezionato">.XXL</button>
+      <button id="btn-export-all-zip" class="px-2 py-1 text-[11px] font-semibold rounded bg-violet-700 hover:bg-violet-600 text-white" title="Scarica ZIP con TUTTI i pannelli .XXL + Distinta + .BAT WinXiso">TUTTO (.ZIP)</button>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE -->
+  <div class="flex flex-1 relative overflow-hidden">
+
+    <!-- LEFT SIDEBAR: PARAMETERS, 3D DIMENSIONS & BROWSER -->
+    <aside class="w-72 bg-[#1e232b] border-r border-slate-700/80 flex flex-col shrink-0 overflow-y-auto p-3 space-y-4">
+      <!-- Parametric Global Vars -->
+      <div>
+        <div class="flex items-center justify-between mb-1.5">
+          <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Parametri Globali (mm)</h2>
+          <button id="btn-reset-params" class="text-[10px] text-orange-400 hover:text-orange-300">Reset</button>
+        </div>
+        <div class="space-y-2.5 bg-[#161a21] p-2.5 rounded-lg border border-slate-700/60">
+          <div>
+            <div class="flex justify-between text-xs"><span>Larghezza (L)</span><span class="font-mono-cad text-orange-400"><span id="val-L">900</span> mm</span></div>
+            <input id="inp-L" type="range" min="400" max="1600" step="10" value="900">
+          </div>
+          <div>
+            <div class="flex justify-between text-xs"><span>Altezza (H)</span><span class="font-mono-cad text-orange-400"><span id="val-H">2100</span> mm</span></div>
+            <input id="inp-H" type="range" min="500" max="2400" step="10" value="2100">
+          </div>
+          <div>
+            <div class="flex justify-between text-xs"><span>Profondità (P)</span><span class="font-mono-cad text-orange-400"><span id="val-P">580</span> mm</span></div>
+            <input id="inp-P" type="range" min="300" max="900" step="10" value="580">
+          </div>
+          <div class="flex items-center justify-between text-xs pt-1">
+            <span>Spessore (S)</span>
+            <div class="flex gap-1">
+              <button data-s="16" class="s-btn px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-mono-cad text-[11px]">16</button>
+              <button data-s="18" class="s-btn px-2 py-0.5 rounded bg-orange-500 text-white font-mono-cad text-[11px]">18</button>
+              <button data-s="20" class="s-btn px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-mono-cad text-[11px]">20</button>
+              <button data-s="25" class="s-btn px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-mono-cad text-[11px]">25</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3D Visible Dimension Layers -->
+      <div>
+        <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Quote 3D Visibili</h2>
+        <div class="space-y-1.5 bg-[#161a21] p-2.5 rounded-lg border border-slate-700/60 text-xs">
+          <label class="flex items-center justify-between cursor-pointer">
+            <span class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-blue-500"></span>Ingombro Generale (L/H/P)</span>
+            <input id="chk-dim-ingombro" type="checkbox" checked class="accent-blue-500">
+          </label>
+          <label class="flex items-center justify-between cursor-pointer">
+            <span class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>Solido Selezionato (3D)</span>
+            <input id="chk-dim-selected" type="checkbox" checked class="accent-emerald-500">
+          </label>
+          <label class="flex items-center justify-between cursor-pointer">
+            <span class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-orange-500"></span>Spine & Giunzioni (Ø8×35)</span>
+            <input id="chk-dim-tasselli" type="checkbox" checked class="accent-orange-500">
+          </label>
+        </div>
+      </div>
+
+      <!-- Kinematics & Section -->
+      <div>
+        <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Esploso, Ante & Sezione</h2>
+        <div class="space-y-2 bg-[#161a21] p-2.5 rounded-lg border border-slate-700/60 text-xs">
+          <div>
+            <div class="flex justify-between"><span>Apertura Ante</span><span class="font-mono-cad text-sky-400"><span id="val-door">30</span>°</span></div>
+            <input id="inp-door" type="range" min="0" max="105" step="1" value="30">
+          </div>
+          <div>
+            <div class="flex justify-between"><span>Vista Esplosa</span><span class="font-mono-cad text-sky-400"><span id="val-explode">0</span>%</span></div>
+            <input id="inp-explode" type="range" min="0" max="100" step="1" value="0">
+          </div>
+          <div>
+            <div class="flex justify-between"><span>Sezione Piano Z</span><span class="font-mono-cad text-rose-400"><span id="val-clip">Off</span></span></div>
+            <input id="inp-clip" type="range" min="0" max="100" step="1" value="100">
+          </div>
+        </div>
+      </div>
+
+      <!-- Scene Tree -->
+      <div class="flex-1 min-h-0 flex flex-col">
+        <div class="flex items-center justify-between mb-1">
+          <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Browser Solidi (<span id="solid-count">0</span>)</h2>
+          <span class="text-[10px] text-amber-400 font-mono-cad"><span id="dowel-count">0</span> spine</span>
+        </div>
+        <div id="solid-list" class="bg-[#161a21] rounded-lg border border-slate-700/60 p-1.5 space-y-1 overflow-y-auto max-h-56 text-xs"></div>
+      </div>
+    </aside>
+
+    <!-- CENTER 3D VIEWPORT -->
+    <main id="viewport-container" class="flex-1 relative">
+      <div id="labels-layer" class="absolute inset-0 pointer-events-none overflow-hidden"></div>
+      <div id="measure-banner" class="hidden absolute top-3 left-1/2 -translate-x-1/2 bg-rose-600/95 text-white text-xs font-semibold px-3 py-1.5 rounded-full shadow-lg z-20">
+        Modalità Misura 3D: clicca 2 punti qualsiasi sui solidi (ESC per uscire)
+      </div>
+      <div class="absolute bottom-3 left-3 bg-[#1a1f27]/85 backdrop-blur px-2.5 py-1 rounded text-[11px] text-slate-200 border border-slate-600/60 font-mono-cad z-20" id="status-hud">
+        Pronto • Clicca un solido per quote 3D e modifica • Tasto DX: Pan • Rotella: Zoom
+      </div>
+    </main>
+
+    <!-- RIGHT SIDEBAR: INSPECTOR, SAFETY & CUT LIST -->
+    <aside class="w-[300px] bg-[#1e232b] border-l border-slate-700/80 flex flex-col shrink-0 overflow-y-auto p-3 space-y-4">
+      <div>
+        <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Controllo Logico &amp; Cyflex F900</h2>
+        <div class="bg-[#161a21] p-2.5 rounded-lg border border-slate-700/60 space-y-2 text-[11px]">
+          <label class="block text-[10px] text-slate-400">Orientamento Export (anti-specchio)
+            <select id="sel-mirror" class="cad-input w-full mt-0.5 text-[11px]">
+              <option value="norm">Normale (X=X, Y=Y)</option>
+              <option value="mirror_x">Specchia X (SX ↔ DX)</option>
+              <option value="mirror_y">Specchia Y (Alto ↔ Basso)</option>
+              <option value="mirror_xy">Specchia X + Y (180° / -B)</option>
+            </select>
+          </label>
+          <div id="safety-box" class="leading-snug text-emerald-300">Nessun problema rilevato.</div>
+        </div>
+      </div>
+
+      <div>
+        <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Ispettore Solido Selezionato</h2>
+        <div id="inspector-box" class="bg-[#161a21] p-3 rounded-lg border border-slate-700/60 text-xs space-y-2.5">
+          <div class="text-slate-400 italic">Clicca un solido nella vista 3D o nel Browser per ispezionare e modificare dimensioni, posizione, materiale e lavorazioni.</div>
+        </div>
+      </div>
+
+      <div>
+        <div class="flex items-center justify-between mb-1.5">
+          <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Distinta Taglio (mm)</h2>
+          <button id="btn-export-csv" class="text-[10px] text-emerald-400 hover:text-emerald-300 font-semibold">Esporta CSV</button>
+        </div>
+        <div id="cutlist-box" class="bg-[#161a21] p-2 rounded-lg border border-slate-700/60 text-[11px] font-mono-cad space-y-1 max-h-64 overflow-y-auto"></div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- BOTTOM FUSION 360 TIMELINE -->
+  <footer class="h-10 bg-[#14181f] border-t border-slate-700/80 flex items-center px-3 gap-2 overflow-x-auto shrink-0 z-30">
+    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 shrink-0">Timeline:</span>
+    <div id="timeline-bar" class="flex items-center gap-1.5"></div>
+  </footer>
+
+  <!-- 2D SKETCH -> EXTRUDE MODAL -->
+  <div id="sketch-modal" class="hidden fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
+    <div class="bg-[#1e232b] border border-slate-600 rounded-xl shadow-2xl w-[680px] max-w-full overflow-hidden flex flex-col">
+      <div class="px-4 py-2.5 bg-[#14181f] border-b border-slate-700 flex items-center justify-between">
+        <div class="text-sm font-bold text-white">Sketch 2D Parametrico → Estrudi Solido</div>
+        <button id="btn-close-sketch" class="text-slate-400 hover:text-white text-sm">✕</button>
+      </div>
+      <div class="p-3 flex flex-col gap-3">
+        <div class="flex items-center justify-between text-xs gap-2 flex-wrap">
+          <span class="text-slate-300">Clicca sulla griglia (snap 10 mm) per disegnare il profilo chiuso:</span>
+          <div class="flex items-center gap-2">
+            <label class="text-slate-300">Altezza Estrusione (mm):</label>
+            <input id="inp-extrude-h" type="number" value="40" min="5" max="1000" class="cad-input w-20">
+            <button id="btn-sketch-clear" class="px-2 py-1 rounded bg-slate-700 hover:bg-slate-600 text-slate-200">Pulisci</button>
+            <button id="btn-sketch-extrude" class="px-3 py-1 rounded bg-orange-600 hover:bg-orange-500 text-white font-semibold">Estrudi 3D</button>
+          </div>
+        </div>
+        <canvas id="sketch-canvas" width="640" height="360" class="bg-[#11151b] border border-slate-700 rounded cursor-crosshair"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <script src="./zip_export.js"></script>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
